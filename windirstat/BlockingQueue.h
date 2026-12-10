@@ -47,9 +47,10 @@ public:
         {
             callback();
         }
-        catch (std::exception&)
+        catch (...)
         {
-            // Exception caught from a long-running task or cancellation
+            // Cancellation throws std::exception; storage errors such as RemoteFailure are not
+            // derived from it, and any exception leaving a thread function ends the process.
             std::scoped_lock lock(m_mutex);
             m_workersWaiting++;
             m_waiting.notify_all();

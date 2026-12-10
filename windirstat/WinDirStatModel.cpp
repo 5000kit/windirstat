@@ -1031,23 +1031,38 @@ std::wstring CWinDirStatModel::BuildUserDefinedCleanupCommandLine(const std::wst
 {
     const std::wstring rootName    = GetBaseNameFromPath(rootPath);
     const std::wstring currentName = GetBaseNameFromPath(currentPath);
+    const std::array<std::pair<std::wstring_view, const std::wstring*>, 4> placeholders
+    { {
+        { L"%sp", &currentPath }, { L"%sn", &currentName }, { L"%p", &rootPath }, { L"%n", &rootName }
+    } };
 
-    std::wstring s = format;
+    // Substitute in one pass so a name is never rescanned for placeholders. The result runs
+    // under cmd /C: names cannot contain '"', so a quoted placeholder is safe as-is, while
+    // an unquoted one gets its cmd metacharacters caret-escaped. A quoted name can still
+    // expand %VAR% references, which cmd offers no escape for inside quotes.
+    std::wstring result;
+    bool quoted = false;
+    for (size_t i = 0; i < format.size();)
+    {
+        const std::wstring_view rest = std::wstring_view(format).substr(i);
+        const auto match = std::ranges::find_if(placeholders,
+            [&](const auto& placeholder) { return rest.starts_with(placeholder.first); });
+        if (match == placeholders.end())
+        {
+            if (format[i] == L'"') quoted = !quoted;
+            result += format[i++];
+            continue;
+        }
 
-    // Because file names can contain "%", we first replace our placeholders with
-    // strings which contain a forbidden character.
-    ReplaceString(s, L"%p", L">p");
-    ReplaceString(s, L"%n", L">n");
-    ReplaceString(s, L"%sp", L">sp");
-    ReplaceString(s, L"%sn", L">sn");
+        for (const wchar_t c : *match->second)
+        {
+            if (!quoted && std::wstring_view(L"&|<>^()%!").contains(c)) result += L'^';
+            result += c;
+        }
+        i += match->first.size();
+    }
 
-    // Now substitute
-    ReplaceString(s, L">p", rootPath);
-    ReplaceString(s, L">n", rootName);
-    ReplaceString(s, L">sp", currentPath);
-    ReplaceString(s,L">sn", currentName);
-
-    return s;
+    return result;
 }
 
 void CWinDirStatModel::PushReselectChild(CItem* item)
