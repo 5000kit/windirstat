@@ -62,6 +62,7 @@ void CTreeMapView::RenderVisualization(CDC* pDC, CRect rect, CDC* previewDc)
     m_layoutOrigin = rect.TopLeft();
     m_treeMap.DrawTreeMap(pDC->Handle(), rect, CWinDirStatModel::Get()->GetZoomItem(),
         &COptions::TreeMapOptions, previewDc != nullptr ? previewDc->Handle() : nullptr);
+    ClearExtensionHighlightCache();
 }
 
 void CTreeMapView::DrawZoomFrame(CDC* pdc, CRect& rc) const
@@ -87,21 +88,40 @@ void CTreeMapView::DrawZoomFrame(CDC* pdc, CRect& rc) const
 
 void CTreeMapView::DrawHighlightExtension(CDC* pdc)
 {
-    CWaitCursor wc;
-
     const CWinDirStatModel* model = CWinDirStatModel::Get();
-    const bool isZoomed = model->IsZoomed();
-
-    const CPoint offset = isZoomed
-        ? CPoint(ZoomFrameWidth, ZoomFrameWidth) : CPoint();
-    for (const CTreeMap::VisibleItem& visible : m_treeMap.GetVisibleItems())
+    const std::wstring extension = model->GetHighlightExtension();
+    if (const bool unregistered = model->IsHighlightUnregistered();
+        !m_extensionRectsValid || extension != m_cachedHighlightExtension ||
+        unregistered != m_cachedHighlightUnregistered)
     {
-        const CItem* item = visible.item;
-        if (!item->TmiIsLeaf() || !IsExtensionHighlighted(item)) continue;
-
-        CRect rc = visible.rectangle + offset;
-        RenderHighlightRectangle(pdc, rc);
+        CWaitCursor wc;
+        const CPoint offset = model->IsZoomed() ? CPoint(ZoomFrameWidth, ZoomFrameWidth) : CPoint();
+        m_extensionRects.clear();
+        for (const CTreeMap::VisibleItem& visible : m_treeMap.GetVisibleItems())
+        {
+            if (visible.item->TmiIsLeaf() && IsExtensionHighlighted(visible.item))
+                m_extensionRects.push_back(visible.rectangle + offset);
+        }
+        m_cachedHighlightExtension = extension;
+        m_cachedHighlightUnregistered = unregistered;
+        m_extensionRectsValid = true;
     }
+
+    for (const CRect& rc : m_extensionRects) RenderHighlightRectangle(pdc, rc);
+}
+
+void CTreeMapView::ClearExtensionHighlightCache()
+{
+    m_extensionRects.clear();
+    m_cachedHighlightExtension.clear();
+    m_cachedHighlightUnregistered = false;
+    m_extensionRectsValid = false;
+}
+
+void CTreeMapView::OnUpdate(CWnd* sender, const MODEL_CHANGE change, CItem* item)
+{
+    if (change == MODEL_CHANGE_EXTENSION_SELECTION) ClearExtensionHighlightCache();
+    CGraphView::OnUpdate(sender, change, item);
 }
 
 void CTreeMapView::DrawHover(CDC* pdc)
@@ -180,11 +200,14 @@ bool CTreeMapView::HasValidLayout() const
 void CTreeMapView::ClearVisualizationLayout()
 {
     m_treeMap.ClearLayout();
+    ClearExtensionHighlightCache();
 }
 
 void CTreeMapView::OnRenderCacheTrimmed()
 {
     m_treeMap.TrimMemory();
+    ClearExtensionHighlightCache();
+    decltype(m_extensionRects){}.swap(m_extensionRects);
 }
 
 CRect CTreeMapView::GetTransitionRect(const CItem* item) const

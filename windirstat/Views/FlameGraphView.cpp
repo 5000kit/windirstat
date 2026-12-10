@@ -162,8 +162,6 @@ void CFlameGraphView::RenderViewport(CDC* pDC, CRect clip) const
 
 void CFlameGraphView::DrawHighlightExtension(CDC* pdc)
 {
-    CWaitCursor wc;
-
     const CRect client = GetClientRect();
     const ScopedDcState dcState(pdc);
     pdc->IntersectClipRect(CRect(0, m_flameGraph.GetBreadcrumbHeight(),

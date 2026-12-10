@@ -41,6 +41,7 @@ public:
     bool HasValidLayout() const override;
     void ClearVisualizationLayout() override;
     void OnRenderCacheTrimmed() override;
+    void OnUpdate(CWnd* sender, MODEL_CHANGE change, CItem* item) override;
     void DrillDown(CItem* item) override;
     CRect GetTransitionRect(const CItem* item) const override;
 
@@ -48,5 +49,15 @@ public:
     CPoint m_layoutOrigin{ 0, 0 };
 
     CTreeMap m_treeMap;               // Treemap generator
+
+private:
+    // Rectangles of the blocks matching the highlighted extension, so hover repaints
+    // do not test every visible block; cleared whenever the layout or selection changes.
+    std::vector<CRect> m_extensionRects;
+    std::wstring m_cachedHighlightExtension;
+    bool m_cachedHighlightUnregistered = false;
+    bool m_extensionRectsValid = false;
+
+    void ClearExtensionHighlightCache();
 
 };
